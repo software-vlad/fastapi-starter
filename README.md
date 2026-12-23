@@ -1,79 +1,197 @@
 # FastAPI Starter
 
-A production-ready FastAPI starter template with JWT authentication, CRUD, Alembic migrations, CORS, and rate limiting. Runs with `uvicorn main:app`.
+[![Python](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688.svg)](https://fastapi.tiangolo.com/)
+[![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.0-dc5a21.svg)](https://www.sqlalchemy.org/)
+[![Alembic](https://img.shields.io/badge/Alembic-1.14-3e5e88.svg)](https://alembic.sqlalchemy.org/)
+[![pytest](https://img.shields.io/badge/tested%20with-pytest-8ca9f7.svg)](https://docs.pytest.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+Professional, production-ready FastAPI API starter with JWT authentication, SQLAlchemy ORM, Alembic migrations, CORS, per-IP rate limiting, and a health endpoint.
+
+**One-line pitch:** Batteries-included FastAPI starter template so you can ship secure, typed, migration-managed APIs on day one.
+
+---
 
 ## Features
 
-- **App factory** — `create_app()` in `main.py`
-- **JWT auth** — register (`/api/auth/register`), login (`/api/auth/login`), me (`/api/auth/me`)
-- **User model** — SQLAlchemy with scrypt password hashing
-- **CRUD router** — paginated items protected by JWT
-- **Alembic** — migrations under `alembic/` (`alembic upgrade head`)
-- **CORS** — configurable via settings
-- **Rate limiting** — fixed-window per client IP
-- **Health check** — `/health`
-- **Settings** — pydantic-settings, `.env` driven
+| Feature | Description |
+|---|---|
+| **JWT Auth** | HS256 bearer-token auth via PyJWT, pydantic-settings config |
+| **SQLAlchemy 2.0** | Async-ready ORM models (User, Item) with declarative base |
+| **Alembic** | Schema migrations versioned under `alembic/versions` |
+| **CORS** | Configurable allowed origins via settings |
+| **Rate limiting** | Fixed-window, per-client-IP middleware (`RateLimitMiddleware`) |
+| **Health check** | `GET /health` returning `{status, version}` |
+| **Pydantic v2** | Request/response schemas with validation |
+| **Tests** | pytest + TestClient suite under `tests/` |
 
-## Quick start
+---
+
+## Quick Start
 
 ```bash
-# 1. Create and activate a venv
+# 1. Clone & enter
+git clone <repo> fastapi-starter
+cd fastapi-starter
+
+# 2. Create & activate a virtualenv
 python3 -m venv .venv
 source .venv/bin/activate
 
-# 2. Install dependencies
+# 3. Install dependencies
 pip install -r requirements.txt
 
-# 3. Configure
+# 4. Configure environment
 cp .env.example .env
-# Edit .env (set SECRET_KEY before deploying)
+# edit .env — set secret_key and database_url before running
 
-# 4. Run migrations (optional; tables auto-create on startup)
+# 5. Run the database migrations
 alembic upgrade head
 
-# 5. Run
-uvicorn main:app
+# 6. Start the server
+uvicorn main:app --reload
+
+# 7. Verify
+curl -i http://127.0.0.1:8000/health
+# HTTP/1.1 200 OK
+# {"status":"ok","version":"0.1.0"}
 ```
 
-Server at `http://127.0.0.1:8000`; docs at `/docs`.
+The API is then available at `http://127.0.0.1:8000` with interactive docs at `/docs` and `/openapi.json`.
 
-## Endpoints
+---
 
-| Method | Path | Auth | Notes |
-|--------|------|------|-------|
-| GET | /health | no | Health check |
-| POST | /api/auth/register | no | Create user, returns User |
-| POST | /api/auth/login | no | Returns JWT access token |
-| GET | /api/auth/me | Bearer | Current user |
-| GET | /api/items | Bearer | List own items |
-| POST | /api/items | Bearer | Create item |
-| GET | /api/items/{id} | Bearer | Read item |
-| PUT | /api/items/{id} | Bearer | Update item |
-| DELETE | /api/items/{id} | Bearer | Delete item |
+## Environment (`.env.example`)
 
-## Project layout
+Copy `.env.example` to `.env` and adjust values for your environment:
+
+```
+# --- App ---
+app_name=FastAPI Starter
+app_version=0.1.0
+debug=false
+
+# --- Security (REPLACE BEFORE DEPLOYMENT) ---
+secret_key=change-me-to-a-long-random-string
+algorithm=HS256
+access_token_expire_minutes=10080
+
+# --- Database ---
+database_url=sqlite:///./fastapi.db
+
+# --- CORS (comma separated) ---
+cors_origins=http://localhost:3000,http://localhost:8000
+
+# --- Rate limiting ---
+rate_limit_requests=100
+rate_limit_window_seconds=60
+
+# --- Schema ---
+auto_create_tables=true
+```
+
+> **Security:** `secret_key` must be replaced with a long random string before any deployment. Never commit `.env`.
+
+---
+
+## API Reference
+
+### Health
+
+| Method | Endpoint | Response | Description |
+|---|---|---|---|
+| `GET` | `/health` | `200 {status, version}` | Service health check |
+
+### Authentication (`/api/auth`)
+
+| Method | Endpoint | Response | Description |
+|---|---|---|---|
+| `POST` | `/login` | `200 {access_token, token_type}` | Obtain a JWT bearer token |
+| `POST` | `/register` | `201 {user}` | Register a new user |
+
+### CRUD (`/api`)
+
+| Method | Endpoint | Response | Description |
+|---|---|---|---|
+| `GET` | `/items` | `200 [item, …]` | List items |
+| `POST` | `/items` | `201 item` | Create an item |
+| `GET` | `/items/{id}` | `200 item` / `404` | Get one item |
+| `PUT` | `/items/{id}` | `200 item` / `404` | Update an item |
+| `DELETE` | `/items/{id}` | `204` / `404` | Delete an item |
+
+> Authenticated endpoints require `Authorization: Bearer <token>` header.
+
+---
+
+## Testing
+
+Run the suite with pytest:
+
+```bash
+source .venv/bin/activate
+python -m pytest
+```
+
+Example test (`tests/test_health.py`):
+
+```python
+from fastapi.testclient import TestClient
+from main import app
+
+client = TestClient(app)
+
+def test_health_returns_ok() -> None:
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+```
+
+### Manual curl examples
+
+```bash
+# Health check
+curl -i http://127.0.0.1:8000/health
+
+# Register a user
+curl -X POST http://127.0.0.1:8000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"email":"alice@example.com","password":"secret123"}'
+
+# Log in and capture the token
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"alice@example.com","password":"secret123"}' | jq -r .access_token)
+
+# Call a protected CRUD endpoint
+curl -i http://127.0.0.1:8000/api/items \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+---
+
+## Project Layout
 
 ```
 fastapi-starter/
-├── main.py              # app factory + `app = create_app()`
-├── alembic.ini          # Alembic config
-├── alembic/             # migrations
-│   └── versions/0001_initial.py
+├── alembic/              # Alembic migration env + versions
 ├── app/
-│   ├── core/
-│   │   ├── config.py    # pydantic-settings
-│   │   ├── dependencies.py  # get_db, get_current_active_user
-│   │   ├── rate_limit.py    # fixed-window rate limiter
-│   │   └── security.py    # scrypt hashing + PyJWT
-│   ├── crud/db/         # DB session + CRUD operations
-│   ├── models/          # SQLAlchemy User, Item
-│   ├── routers/         # auth, crud, health
-│   └── schemas/         # Pydantic request/response schemas
-├── .env.example
-├── .gitignore
-└── requirements.txt
+│   ├── core/             # config, security, dependencies, rate_limit
+│   ├── db/               # session, crud
+│   ├── models/           # user, item (SQLAlchemy)
+│   ├── routers/          # auth, crud, health
+│   └── schemas/          # user, token, item, health (pydantic)
+├── tests/
+│   └── test_health.py
+├── main.py               # create_app factory + `app = create_app()`
+├── alembic.ini
+├── requirements.txt
+├── .env.example          # copy to .env and customize
+└── README.md
 ```
 
-## License
+---
 
-MIT.
+## Keywords
+
+fastapi, python, api, starter, template, jwt, authentication, sqlalchemy, alembic, migrations, cors, rate-limiting, pydantic, health-check, rest
