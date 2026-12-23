@@ -1,32 +1,40 @@
-from pydantic import BaseSettings
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    # App
-    APP_NAME: str = "FastAPI Starter"
-    APP_VERSION: str = "0.1.0"
+    """Settings loaded from environment variables / .env (pydantic-settings v2)."""
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "FastAPI Starter"
+    app_version: str = "0.1.0"
+    debug: bool = False
 
     # Security
-    SECRET_KEY: str = "change-me-in-production"
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
+    secret_key: str = "change-me-in-production"
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 60 * 24 * 7  # 7 days
 
     # Database
-    DATABASE_URL: str = "sqlite+aiosqlite:///./fastapi.db"
+    database_url: str = "sqlite:///./fastapi.db"
 
-    # CORS
-    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8000"
+    # CORS: comma separated list
+    cors_origins: str = "http://localhost:3000,http://localhost:8000"
 
-    # Rate limiting
-    RATE_LIMIT_DEFAULT: str = "60/minute"
+    # Rate limiting (in-memory fixed window)
+    rate_limit_requests: int = 100
+    rate_limit_window_seconds: int = 60
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
+    # Create tables on startup when Alembic is not managing the schema
+    auto_create_tables: bool = True
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
 
 
-settings = Settings()
-
-# Parsed helpers
-cors_origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
-auto_create_tables = True
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
